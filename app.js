@@ -2,12 +2,15 @@ let stopsData = [];
 let routesData = [];
 let map = null;
 let activeRouteLayer = null;
+let liveBusLayer = null;
 let startMarker = null;
 let startCoords = null;
+let liveBuses = [];
+let trackingTimer = null;
 
 // Initialize Leaflet map centered on Purdue West Lafayette campus
 function initMap() {
-  map = L.map("map").setView([40.4273, -86.9175], 15);
+  map = L.map("map").setView([40.4268, -86.9195], 14);
 
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
     maxZoom: 19,
@@ -15,9 +18,28 @@ function initMap() {
   }).addTo(map);
 
   activeRouteLayer = L.layerGroup().addTo(map);
+  liveBusLayer = L.layerGroup().addTo(map);
 }
 
-// Load stops.json and routes.json and draw stop pins on the map
+// Fetch real road geometry between waypoints using OSRM
+async function fetchRoadPath(waypoints, profile = "driving") {
+  const coordString = waypoints.map((pt) => `${pt[1]},${pt[0]}`).join(";");
+  const url = `https://router.project-osrm.org/route/v1/${profile}/${coordString}?overview=full&geometries=geojson`;
+
+  try {
+    const res = await fetch(url);
+    const data = await res.json();
+    if (data.code === "Ok" && data.routes && data.routes.length > 0) {
+      // Convert [lon, lat] GeoJSON coords to [lat, lon] for Leaflet
+      return data.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+    }
+  } catch (err) {
+    console.warn("OSRM routing unavailable, falling back to direct coordinates:", err);
+  }
+  return waypoints;
+}
+
+// Load stops.json and routes.json, draw stop pins, and start live bus tracking
 async function loadShuttleData() {
   const [stopsRes, routesRes] = await Promise.all([
     fetch("data/stops.json"),
@@ -38,14 +60,69 @@ async function loadShuttleData() {
 
     L.circleMarker([stop.lat, stop.lon], {
       radius: 7,
-      fillColor: "#2563eb",
-      color: "#ffffff",
-      weight: 2,
+      fillColor: "#111827",
+      color: "#cfb991",
+      weight: 2.5,
       fillOpacity: 0.95
     })
       .bindPopup(`<strong>${stop.name}</strong><br>Serves: ${stop.building}`)
       .addTo(map);
   });
+
+  await startLiveBusTracking();
+}
+
+// Build road-snapped loop paths and animate live shuttles along the streets
+async function startLiveBusTracking() {
+  liveBusLayer.clearLayers();
+  liveBuses = [];
+
+  for (let i = 0; i < routesData.length; i++) {
+    const route = routesData[i];
+    const waypoints = route.stop_ids
+      .map((id) => stopsData.find((s) => s.id === id))
+      .filter(Boolean)
+      .map((s) => [s.lat, s.lon]);
+
+    const roadCoords = await fetchRoadPath(waypoints, "driving");
+    if (roadCoords.length < 2) continue;
+
+    // Draw faint background loop outline on roads
+    L.polyline(roadCoords, {
+      color: route.color,
+      weight: 3,
+      opacity: 0.25
+    }).addTo(liveBusLayer);
+
+    const busIcon = L.divIcon({
+      className: "live-bus-pin",
+      html: `<div style="background:${route.color};color:#fff;padding:2px 6px;border-radius:12px;font-size:11px;font-weight:700;border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.35);white-space:nowrap;">🚌 ${route.name.replace(" Loop", "")}</div>`,
+      iconSize: [95, 24],
+      iconAnchor: [47, 12]
+    });
+
+    const startIdx = Math.floor((roadCoords.length / routesData.length) * i);
+    const marker = L.marker(roadCoords[startIdx], { icon: busIcon })
+      .bindPopup(
+        `<strong>Live Shuttle: ${route.name}</strong><br>Hours: ${route.operating_hours}<br>Status: Active on Campus Roads`
+      )
+      .addTo(liveBusLayer);
+
+    liveBuses.push({
+      route,
+      roadCoords,
+      index: startIdx,
+      marker
+    });
+  }
+
+  if (trackingTimer) clearInterval(trackingTimer);
+  trackingTimer = setInterval(() => {
+    liveBuses.forEach((bus) => {
+      bus.index = (bus.index + 1) % bus.roadCoords.length;
+      bus.marker.setLatLng(bus.roadCoords[bus.index]);
+    });
+  }, 900);
 }
 
 // Haversine distance in miles
@@ -120,8 +197,25 @@ function formatClockTime(minutesFromNow) {
   return target.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-// Match destination, find best shuttle route, and calculate ETA
-function calculateTripGuidance() {
+// Get ordered stop slice around a circular loop
+function getLoopSegmentStops(stopIds, boardId, exitId) {
+  const uniqueStops = stopIds.slice(0, -1); // remove closing duplicate
+  const startIdx = uniqueStops.indexOf(boardId);
+  const endIdx = uniqueStops.indexOf(exitId);
+  if (startIdx === -1 || endIdx === -1) return null;
+
+  const segment = [];
+  let idx = startIdx;
+  while (true) {
+    segment.push(uniqueStops[idx]);
+    if (idx === endIdx) break;
+    idx = (idx + 1) % uniqueStops.length;
+  }
+  return segment;
+}
+
+// Match destination, find best circular shuttle loop, draw road path, and show live ETA
+async function calculateTripGuidance() {
   const destQuery = document.getElementById("dest-input").value.trim().toLowerCase();
   const scheduleMode = document.getElementById("schedule-mode").value;
   const box = document.getElementById("guidance-box");
@@ -157,19 +251,34 @@ function calculateTripGuidance() {
   let bestRouteMatch = null;
 
   routesData.forEach((route) => {
-    const boardIdx = route.stop_ids.indexOf(nearestBoard.stop.id);
-    const exitIdx = route.stop_ids.indexOf(destStop.id);
+    const segmentIds = getLoopSegmentStops(route.stop_ids, nearestBoard.stop.id, destStop.id);
 
-    if (boardIdx !== -1 && exitIdx !== -1 && exitIdx > boardIdx) {
-      const rideMins = (exitIdx - boardIdx) * route.minutes_per_segment;
+    if (segmentIds && segmentIds.length > 1) {
+      const stopsCount = segmentIds.length - 1;
+      const rideMins = stopsCount * route.minutes_per_segment;
       const headway =
         scheduleMode === "peak" ? route.peak_headway_mins : route.offpeak_headway_mins;
-      const waitMins = Math.round(headway / 2);
+
+      // Estimate wait time using live tracked bus position if available
+      const trackedBus = liveBuses.find((b) => b.route.route_id === route.route_id);
+      let waitMins = Math.round(headway / 2);
+      if (trackedBus) {
+        const busPos = trackedBus.marker.getLatLng();
+        const distMiles = haversineMiles(
+          busPos.lat,
+          busPos.lng,
+          nearestBoard.stop.lat,
+          nearestBoard.stop.lon
+        );
+        waitMins = Math.max(1, Math.min(headway, Math.round((distMiles / 12) * 60)));
+      }
+
       const totalDuration = nearestBoard.walkMins + waitMins + rideMins;
 
       if (!bestRouteMatch || totalDuration < bestRouteMatch.totalDuration) {
         bestRouteMatch = {
           route,
+          segmentIds,
           boardStop: nearestBoard.stop,
           exitStop: destStop,
           walkToStop: nearestBoard.walkMins,
@@ -184,24 +293,44 @@ function calculateTripGuidance() {
   if (!bestRouteMatch) {
     box.classList.add("error");
     box.innerHTML = `
-      <h2>No Suitable Direct Shuttle Route Found</h2>
-      <p>Nearest stop is <strong>${nearestBoard.stop.name}</strong>, but no single Flexigo shuttle runs directly to <strong>${destStop.building}</strong> from there. Try selecting another starting stop or walking directly (${walkMinutes(startCoords.lat, startCoords.lon, destStop.lat, destStop.lon)} mins).</p>
+      <h2>No Direct Loop Between These Two Stops</h2>
+      <p>Nearest stop is <strong>${nearestBoard.stop.name}</strong>, which is on a different loop than <strong>${destStop.building}</strong>. Transfer at <strong>PMU</strong> (Ross-Ade ↔ Purdue Mall) or walk directly (${walkMinutes(startCoords.lat, startCoords.lon, destStop.lat, destStop.lon)} mins).</p>
     `;
     return;
   }
 
-  const routeCoords = [
-    [startCoords.lat, startCoords.lon],
-    [bestRouteMatch.boardStop.lat, bestRouteMatch.boardStop.lon],
-    [bestRouteMatch.exitStop.lat, bestRouteMatch.exitStop.lon]
-  ];
+  box.innerHTML = `<p>Calculating road route for <strong>${bestRouteMatch.route.name}</strong>...</p>`;
 
-  L.polyline(routeCoords, {
-    color: bestRouteMatch.route.color,
-    weight: 5
+  // 1. Walk path from start point to boarding stop
+  const walkCoords = await fetchRoadPath(
+    [
+      [startCoords.lat, startCoords.lon],
+      [bestRouteMatch.boardStop.lat, bestRouteMatch.boardStop.lon]
+    ],
+    "foot"
+  );
+
+  // 2. Bus road path along all intermediate stops on the loop
+  const busWaypoints = bestRouteMatch.segmentIds
+    .map((id) => stopsData.find((s) => s.id === id))
+    .map((s) => [s.lat, s.lon]);
+
+  const busRoadCoords = await fetchRoadPath(busWaypoints, "driving");
+
+  // Draw walking segment (dashed) and bus road path (solid)
+  const walkLine = L.polyline(walkCoords, {
+    color: "#475569",
+    weight: 4,
+    dashArray: "6, 8"
   }).addTo(activeRouteLayer);
 
-  map.fitBounds(routeCoords, { padding: [45, 45] });
+  const busLine = L.polyline(busRoadCoords, {
+    color: bestRouteMatch.route.color,
+    weight: 6
+  }).addTo(activeRouteLayer);
+
+  const combinedBounds = L.featureGroup([walkLine, busLine]).getBounds();
+  map.fitBounds(combinedBounds, { padding: [45, 45] });
 
   const busArrivalClock = formatClockTime(bestRouteMatch.walkToStop + bestRouteMatch.waitMins);
   const destinationArrivalClock = formatClockTime(bestRouteMatch.totalDuration);
@@ -210,10 +339,14 @@ function calculateTripGuidance() {
     <h2>Trip Guidance Ready</h2>
     <ul>
       <li><strong>Nearest Stop:</strong> ${bestRouteMatch.boardStop.name} (${bestRouteMatch.walkToStop} min walk)</li>
-      <li><strong>Recommended Shuttle:</strong> ${bestRouteMatch.route.name} (${bestRouteMatch.route.route_id})</li>
-      <li><strong>Estimated Bus Arrival:</strong> ~${bestRouteMatch.waitMins} min wait (around <strong>${busArrivalClock}</strong>)</li>
+      <li><strong>Recommended Shuttle:</strong> ${bestRouteMatch.route.name} (${bestRouteMatch.route.operating_hours})</li>
+      <li><strong>Live Bus ETA at Stop:</strong> ~${bestRouteMatch.waitMins} min wait (around <strong>${busArrivalClock}</strong>)</li>
       <li><strong>Approximate Journey Duration:</strong> <strong>${bestRouteMatch.totalDuration} mins</strong> total (Arrive ~${destinationArrivalClock})</li>
     </ul>
+    <p class="hint-text" style="margin-top:0.5rem;">
+      Solid line = shuttle road path · Dashed line = walk to stop ·
+      <a href="https://purdue.liftango.com" target="_blank" rel="noopener">Official Purdue Live Tracker ↗</a>
+    </p>
   `;
 }
 

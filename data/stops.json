@@ -1,32 +1,18 @@
 {
   "stops": [
     {
-      "id": "STOP_EARHART",
-      "name": "Earhart Residence Hall Stop",
-      "building": "Earhart Residence Hall",
-      "lat": 40.4254,
-      "lon": -86.9248
+      "id": "STOP_ROSS_ADE",
+      "name": "Ross-Ade Stadium Stop",
+      "building": "Ross-Ade Stadium",
+      "lat": 40.4342,
+      "lon": -86.9182
     },
     {
-      "id": "STOP_COREC",
-      "name": "CoRec Shuttle Stop",
-      "building": "France A. Cordova Recreational Sports Center (CoRec)",
-      "lat": 40.4286,
-      "lon": -86.9220
-    },
-    {
-      "id": "STOP_LAWSON",
-      "name": "Lawson / Beering Shuttle Stop",
-      "building": "Lawson Computer Science Building",
-      "lat": 40.4279,
-      "lon": -86.9165
-    },
-    {
-      "id": "STOP_WALC",
-      "name": "WALC / Engineering Fountain Stop",
-      "building": "Wilmeth Active Learning Center (WALC)",
-      "lat": 40.4276,
-      "lon": -86.9135
+      "id": "STOP_ARMS",
+      "name": "Armstrong Hall Stop",
+      "building": "Neil Armstrong Hall of Engineering (ARMS)",
+      "lat": 40.4310,
+      "lon": -86.9149
     },
     {
       "id": "STOP_PMU",
@@ -36,11 +22,67 @@
       "lon": -86.9112
     },
     {
-      "id": "STOP_ROSS_ADE",
-      "name": "Ross-Ade Stadium Stop",
-      "building": "Ross-Ade Stadium",
-      "lat": 40.4342,
-      "lon": -86.9182
+      "id": "STOP_ARMORY",
+      "name": "Armory / University St Stop",
+      "building": "Purdue Armory (ARMY)",
+      "lat": 40.4289,
+      "lon": -86.9163
+    },
+    {
+      "id": "STOP_MCCUTCHEON",
+      "name": "McCutcheon Hall Stop",
+      "building": "McCutcheon Residence Hall",
+      "lat": 40.4249,
+      "lon": -86.9277
+    },
+    {
+      "id": "STOP_HILLENBRAND",
+      "name": "Hillenbrand Hall Stop",
+      "building": "Hillenbrand Residence Hall",
+      "lat": 40.4267,
+      "lon": -86.9267
+    },
+    {
+      "id": "STOP_COREC",
+      "name": "CoRec Shuttle Stop",
+      "building": "France A. Cordova Recreational Sports Center (CoRec)",
+      "lat": 40.4286,
+      "lon": -86.9220
+    },
+    {
+      "id": "STOP_FORD",
+      "name": "Ford Dining Court Stop",
+      "building": "Ford Dining Court",
+      "lat": 40.4321,
+      "lon": -86.9196
+    },
+    {
+      "id": "STOP_AIRPORT",
+      "name": "Purdue Airport / Niswonger Stop",
+      "building": "Purdue University Airport / Niswonger Aviation (NISW)",
+      "lat": 40.4158,
+      "lon": -86.9324
+    },
+    {
+      "id": "STOP_DISCOVERY",
+      "name": "Discovery Park Lot Stop",
+      "building": "Discovery Park / Convergence Center",
+      "lat": 40.4214,
+      "lon": -86.9228
+    },
+    {
+      "id": "STOP_LYNN",
+      "name": "Lynn Hall Stop",
+      "building": "Lynn Hall of Veterinary Medicine (LYNN)",
+      "lat": 40.4184,
+      "lon": -86.9158
+    },
+    {
+      "id": "STOP_CL50",
+      "name": "Class of 1950 Lecture Hall Stop",
+      "building": "Class of 1950 Lecture Hall (CL50)",
+      "lat": 40.4261,
+      "lon": -86.9149
     }
   ]
 }
