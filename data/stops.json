@@ -1,3 +1,46 @@
 {
-  "stops": []
+  "stops": [
+    {
+      "id": "STOP_EARHART",
+      "name": "Earhart Residence Hall Stop",
+      "building": "Earhart Residence Hall",
+      "lat": 40.4254,
+      "lon": -86.9248
+    },
+    {
+      "id": "STOP_COREC",
+      "name": "CoRec Shuttle Stop",
+      "building": "France A. Cordova Recreational Sports Center (CoRec)",
+      "lat": 40.4286,
+      "lon": -86.9220
+    },
+    {
+      "id": "STOP_LAWSON",
+      "name": "Lawson / Beering Shuttle Stop",
+      "building": "Lawson Computer Science Building",
+      "lat": 40.4279,
+      "lon": -86.9165
+    },
+    {
+      "id": "STOP_WALC",
+      "name": "WALC / Engineering Fountain Stop",
+      "building": "Wilmeth Active Learning Center (WALC)",
+      "lat": 40.4276,
+      "lon": -86.9135
+    },
+    {
+      "id": "STOP_PMU",
+      "name": "Purdue Memorial Union Stop",
+      "building": "Purdue Memorial Union (PMU)",
+      "lat": 40.4245,
+      "lon": -86.9112
+    },
+    {
+      "id": "STOP_ROSS_ADE",
+      "name": "Ross-Ade Stadium Stop",
+      "building": "Ross-Ade Stadium",
+      "lat": 40.4342,
+      "lon": -86.9182
+    }
+  ]
 }

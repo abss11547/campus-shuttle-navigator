@@ -1,3 +1,22 @@
 {
-  "routes": []
+  "routes": [
+    {
+      "route_id": "FLEX-1",
+      "name": "Flexigo Campus Loop (Gold)",
+      "color": "#d97706",
+      "stop_ids": ["STOP_EARHART", "STOP_COREC", "STOP_LAWSON", "STOP_WALC", "STOP_PMU"],
+      "minutes_per_segment": 3,
+      "peak_headway_mins": 10,
+      "offpeak_headway_mins": 20
+    },
+    {
+      "route_id": "FLEX-2",
+      "name": "Flexigo North-South Express (Black)",
+      "color": "#111827",
+      "stop_ids": ["STOP_ROSS_ADE", "STOP_COREC", "STOP_LAWSON", "STOP_PMU"],
+      "minutes_per_segment": 4,
+      "peak_headway_mins": 12,
+      "offpeak_headway_mins": 25
+    }
+  ]
 }
