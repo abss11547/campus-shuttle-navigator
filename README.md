@@ -35,3 +35,6 @@ Purdue's free Flexigo campus shuttles operate on fixed loops, making it difficul
 - [x] Add schedule-aware headways (Peak vs. Off-Peak) and multi-loop transfer routing at PMU and CL50/ARMS
 - [ ] Integrate authenticated live GTFS / Flexigo vehicle telemetry feeds when publicly accessible
 - [ ] Add live bus occupancy indicators and approaching-shuttle notifications
+
+## Video Walkthrough
+- [CS 19300 Final Project Walkthrough Video](https://youtu.be/XKh3tGBbVZQ)
