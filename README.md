@@ -26,3 +26,12 @@ Purdue's free Flexigo campus shuttles operate on fixed loops, making it difficul
    ```bash
    git clone [https://github.com/abss11547/campus-shuttle-navigator.git](https://github.com/abss11547/campus-shuttle-navigator.git)
    cd campus-shuttle-navigator
+## Roadmap
+
+- [x] Create JSON datasets for all 12 campus shuttle stops and 3 fixed loops (`data/stops.json`, `data/routes.json`)
+- [x] Write Bash data-integrity validation script (`scripts/check-data.sh`)
+- [x] Build interactive Leaflet.js campus map with GPS, building dropdown, and map-click start selection
+- [x] Integrate OSRM road-snapped routing and live multi-bus tracking across all 7 active buses
+- [x] Add schedule-aware headways (Peak vs. Off-Peak) and multi-loop transfer routing at PMU and CL50/ARMS
+- [ ] Integrate authenticated live GTFS / Flexigo vehicle telemetry feeds when publicly accessible
+- [ ] Add live bus occupancy indicators and approaching-shuttle notifications
