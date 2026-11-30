@@ -30,7 +30,6 @@ async function fetchRoadPath(waypoints, profile = "driving") {
     const res = await fetch(url);
     const data = await res.json();
     if (data.code === "Ok" && data.routes && data.routes.length > 0) {
-      // Convert [lon, lat] GeoJSON coords to [lat, lon] for Leaflet
       return data.routes[0].geometry.coordinates.map(([lon, lat]) => [lat, lon]);
     }
   } catch (err) {
@@ -87,14 +86,12 @@ async function startLiveBusTracking() {
     const roadCoords = await fetchRoadPath(waypoints, "driving");
     if (roadCoords.length < 2) continue;
 
-    // Draw background loop outline along real campus roads
     L.polyline(roadCoords, {
       color: route.color,
       weight: 3,
       opacity: 0.25
     }).addTo(liveBusLayer);
 
-    // Spawn all active buses configured for this loop (e.g., 2, 3, and 2)
     const busCount = Number(route.active_buses) || 1;
     const baseBusNumber = (i + 1) * 100;
 
@@ -209,7 +206,7 @@ function formatClockTime(minutesFromNow) {
 
 // Get ordered stop slice around a circular loop
 function getLoopSegmentStops(stopIds, boardId, exitId) {
-  const uniqueStops = stopIds.slice(0, -1); // remove closing duplicate
+  const uniqueStops = stopIds.slice(0, -1);
   const startIdx = uniqueStops.indexOf(boardId);
   const endIdx = uniqueStops.indexOf(exitId);
   if (startIdx === -1 || endIdx === -1) return null;
@@ -224,7 +221,36 @@ function getLoopSegmentStops(stopIds, boardId, exitId) {
   return segment;
 }
 
-// Match destination, find best circular shuttle loop, draw road path, and show live ETA
+// Estimate closest live bus wait time for a given route and boarding stop
+function getClosestBusEstimate(route, boardStop, scheduleMode) {
+  const headway =
+    scheduleMode === "peak" ? route.peak_headway_mins : route.offpeak_headway_mins;
+  const routeBuses = liveBuses.filter((b) => b.route.route_id === route.route_id);
+  let waitMins = Math.round(headway / 2);
+  let closestBusNumber = null;
+
+  if (routeBuses.length > 0) {
+    let minDistMiles = Infinity;
+    routeBuses.forEach((bus) => {
+      const busPos = bus.marker.getLatLng();
+      const distMiles = haversineMiles(
+        busPos.lat,
+        busPos.lng,
+        boardStop.lat,
+        boardStop.lon
+      );
+      if (distMiles < minDistMiles) {
+        minDistMiles = distMiles;
+        closestBusNumber = bus.busNumber;
+      }
+    });
+    waitMins = Math.max(1, Math.min(headway, Math.round((minDistMiles / 12) * 60)));
+  }
+
+  return { waitMins, closestBusNumber };
+}
+
+// Match destination, find direct or transfer shuttle route, draw road paths, and show live ETA
 async function calculateTripGuidance() {
   const destQuery = document.getElementById("dest-input").value.trim().toLowerCase();
   const scheduleMode = document.getElementById("schedule-mode").value;
@@ -258,44 +284,23 @@ async function calculateTripGuidance() {
     return;
   }
 
-  let bestRouteMatch = null;
-
+  // 1. Check for a direct single-loop match
+  let bestDirectMatch = null;
   routesData.forEach((route) => {
     const segmentIds = getLoopSegmentStops(route.stop_ids, nearestBoard.stop.id, destStop.id);
 
     if (segmentIds && segmentIds.length > 1) {
       const stopsCount = segmentIds.length - 1;
       const rideMins = stopsCount * route.minutes_per_segment;
-      const headway =
-        scheduleMode === "peak" ? route.peak_headway_mins : route.offpeak_headway_mins;
-
-      // Find the closest live bus among ALL buses running on this loop
-      const routeBuses = liveBuses.filter((b) => b.route.route_id === route.route_id);
-      let waitMins = Math.round(headway / 2);
-      let closestBusNumber = null;
-
-      if (routeBuses.length > 0) {
-        let minDistMiles = Infinity;
-        routeBuses.forEach((bus) => {
-          const busPos = bus.marker.getLatLng();
-          const distMiles = haversineMiles(
-            busPos.lat,
-            busPos.lng,
-            nearestBoard.stop.lat,
-            nearestBoard.stop.lon
-          );
-          if (distMiles < minDistMiles) {
-            minDistMiles = distMiles;
-            closestBusNumber = bus.busNumber;
-          }
-        });
-        waitMins = Math.max(1, Math.min(headway, Math.round((minDistMiles / 12) * 60)));
-      }
-
+      const { waitMins, closestBusNumber } = getClosestBusEstimate(
+        route,
+        nearestBoard.stop,
+        scheduleMode
+      );
       const totalDuration = nearestBoard.walkMins + waitMins + rideMins;
 
-      if (!bestRouteMatch || totalDuration < bestRouteMatch.totalDuration) {
-        bestRouteMatch = {
+      if (!bestDirectMatch || totalDuration < bestDirectMatch.totalDuration) {
+        bestDirectMatch = {
           route,
           segmentIds,
           closestBusNumber,
@@ -310,64 +315,194 @@ async function calculateTripGuidance() {
     }
   });
 
-  if (!bestRouteMatch) {
-    box.classList.add("error");
+  if (bestDirectMatch) {
+    box.innerHTML = `<p>Calculating road route for <strong>${bestDirectMatch.route.name}</strong>...</p>`;
+
+    const walkCoords = await fetchRoadPath(
+      [
+        [startCoords.lat, startCoords.lon],
+        [bestDirectMatch.boardStop.lat, bestDirectMatch.boardStop.lon]
+      ],
+      "foot"
+    );
+
+    const busWaypoints = bestDirectMatch.segmentIds
+      .map((id) => stopsData.find((s) => s.id === id))
+      .map((s) => [s.lat, s.lon]);
+
+    const busRoadCoords = await fetchRoadPath(busWaypoints, "driving");
+
+    const walkLine = L.polyline(walkCoords, {
+      color: "#475569",
+      weight: 4,
+      dashArray: "6, 8"
+    }).addTo(activeRouteLayer);
+
+    const busLine = L.polyline(busRoadCoords, {
+      color: bestDirectMatch.route.color,
+      weight: 6
+    }).addTo(activeRouteLayer);
+
+    map.fitBounds(L.featureGroup([walkLine, busLine]).getBounds(), { padding: [45, 45] });
+
+    const busArrivalClock = formatClockTime(bestDirectMatch.walkToStop + bestDirectMatch.waitMins);
+    const destinationArrivalClock = formatClockTime(bestDirectMatch.totalDuration);
+    const busLabel = bestDirectMatch.closestBusNumber
+      ? `Bus #${bestDirectMatch.closestBusNumber} — `
+      : "";
+
     box.innerHTML = `
-      <h2>No Direct Loop Between These Two Stops</h2>
-      <p>Nearest stop is <strong>${nearestBoard.stop.name}</strong>, which is on a different loop than <strong>${destStop.building}</strong>. Transfer at <strong>PMU</strong> (Ross-Ade &harr; Purdue Mall) or walk directly (${walkMinutes(startCoords.lat, startCoords.lon, destStop.lat, destStop.lon)} mins).</p>
+      <h2>Trip Guidance Ready</h2>
+      <ul>
+        <li><strong>Nearest Stop:</strong> ${bestDirectMatch.boardStop.name} (${bestDirectMatch.walkToStop} min walk)</li>
+        <li><strong>Recommended Shuttle:</strong> ${bestDirectMatch.route.name} (${bestDirectMatch.route.operating_hours})</li>
+        <li><strong>Live Bus ETA at Stop:</strong> ${busLabel}~${bestDirectMatch.waitMins} min wait (around <strong>${busArrivalClock}</strong>)</li>
+        <li><strong>Approximate Journey Duration:</strong> <strong>${bestDirectMatch.totalDuration} mins</strong> total (Arrive ~${destinationArrivalClock})</li>
+      </ul>
+      <p class="hint-text" style="margin-top:0.5rem;">
+        Solid line = shuttle road path &middot; Dashed line = walk to stop &middot;
+        <a href="https://purdue.flexigo.com/routes" target="_blank" rel="noopener">Official Purdue Flexigo Portal &nearr;</a>
+      </p>
     `;
     return;
   }
 
-  box.innerHTML = `<p>Calculating road route for <strong>${bestRouteMatch.route.name}</strong>...</p>`;
+  // 2. Check for Multi-Loop Transfer Routing at Shared Hubs (PMU or CL50/ARMS walk connector)
+  const transferHubs = [
+    { hubId: "STOP_PMU", hubName: "Purdue Memorial Union (PMU)", walkTransferMins: 1 },
+    {
+      hubId: "STOP_CL50",
+      destHubId: "STOP_ARMS",
+      hubName: "Class of 1950 (CL50) ↔ Armstrong Hall (ARMS)",
+      walkTransferMins: 4
+    }
+  ];
 
-  // 1. Walk path from start point to boarding stop
-  const walkCoords = await fetchRoadPath(
-    [
-      [startCoords.lat, startCoords.lon],
-      [bestRouteMatch.boardStop.lat, bestRouteMatch.boardStop.lon]
-    ],
-    "foot"
+  let bestTransferMatch = null;
+
+  transferHubs.forEach((hub) => {
+    const leg1ExitId = hub.hubId;
+    const leg2BoardId = hub.destHubId || hub.hubId;
+
+    routesData.forEach((route1) => {
+      const seg1 = getLoopSegmentStops(route1.stop_ids, nearestBoard.stop.id, leg1ExitId);
+      if (!seg1 || seg1.length < 2) return;
+
+      routesData.forEach((route2) => {
+        if (route1.route_id === route2.route_id) return;
+        const seg2 = getLoopSegmentStops(route2.stop_ids, leg2BoardId, destStop.id);
+        if (!seg2 || seg2.length < 2) return;
+
+        const leg1Ride = (seg1.length - 1) * route1.minutes_per_segment;
+        const leg2Ride = (seg2.length - 1) * route2.minutes_per_segment;
+        const leg1Bus = getClosestBusEstimate(route1, nearestBoard.stop, scheduleMode);
+        const leg2BoardStop = stopsData.find((s) => s.id === leg2BoardId);
+        const leg2Bus = getClosestBusEstimate(route2, leg2BoardStop, scheduleMode);
+
+        const transferWait = Math.max(3, Math.round(leg2Bus.waitMins / 2));
+        const totalDuration =
+          nearestBoard.walkMins +
+          leg1Bus.waitMins +
+          leg1Ride +
+          hub.walkTransferMins +
+          transferWait +
+          leg2Ride;
+
+        if (!bestTransferMatch || totalDuration < bestTransferMatch.totalDuration) {
+          bestTransferMatch = {
+            route1,
+            route2,
+            seg1,
+            seg2,
+            hubName: hub.hubName,
+            walkTransferMins: hub.walkTransferMins,
+            leg1Bus,
+            leg2Bus,
+            transferWait,
+            totalDuration
+          };
+        }
+      });
+    });
+  });
+
+  if (bestTransferMatch) {
+    box.innerHTML = `<p>Calculating multi-loop transfer route via <strong>${bestTransferMatch.hubName}</strong>...</p>`;
+
+    const walkCoords = await fetchRoadPath(
+      [
+        [startCoords.lat, startCoords.lon],
+        [nearestBoard.stop.lat, nearestBoard.stop.lon]
+      ],
+      "foot"
+    );
+
+    const leg1Waypoints = bestTransferMatch.seg1
+      .map((id) => stopsData.find((s) => s.id === id))
+      .map((s) => [s.lat, s.lon]);
+    const leg2Waypoints = bestTransferMatch.seg2
+      .map((id) => stopsData.find((s) => s.id === id))
+      .map((s) => [s.lat, s.lon]);
+
+    const [leg1Coords, leg2Coords] = await Promise.all([
+      fetchRoadPath(leg1Waypoints, "driving"),
+      fetchRoadPath(leg2Waypoints, "driving")
+    ]);
+
+    const walkLine = L.polyline(walkCoords, {
+      color: "#475569",
+      weight: 4,
+      dashArray: "6, 8"
+    }).addTo(activeRouteLayer);
+
+    const leg1Line = L.polyline(leg1Coords, {
+      color: bestTransferMatch.route1.color,
+      weight: 6
+    }).addTo(activeRouteLayer);
+
+    const leg2Line = L.polyline(leg2Coords, {
+      color: bestTransferMatch.route2.color,
+      weight: 6
+    }).addTo(activeRouteLayer);
+
+    map.fitBounds(L.featureGroup([walkLine, leg1Line, leg2Line]).getBounds(), {
+      padding: [45, 45]
+    });
+
+    const destinationArrivalClock = formatClockTime(bestTransferMatch.totalDuration);
+    const bus1Label = bestTransferMatch.leg1Bus.closestBusNumber
+      ? ` (Bus #${bestTransferMatch.leg1Bus.closestBusNumber})`
+      : "";
+    const bus2Label = bestTransferMatch.leg2Bus.closestBusNumber
+      ? ` (Bus #${bestTransferMatch.leg2Bus.closestBusNumber})`
+      : "";
+
+    box.innerHTML = `
+      <h2>Multi-Loop Transfer Route Ready</h2>
+      <ul>
+        <li><strong>1. Board at ${nearestBoard.stop.name} (${nearestBoard.walkMins} min walk):</strong> Take <strong>${bestTransferMatch.route1.name}</strong>${bus1Label} (~${bestTransferMatch.leg1Bus.waitMins} min wait) to <strong>${bestTransferMatch.hubName}</strong>.</li>
+        <li><strong>2. Transfer (${bestTransferMatch.walkTransferMins} min walk + ~${bestTransferMatch.transferWait} min wait):</strong> Switch to <strong>${bestTransferMatch.route2.name}</strong>${bus2Label} toward <strong>${destStop.building}</strong>.</li>
+        <li><strong>Approximate Total Journey Duration:</strong> <strong>${bestTransferMatch.totalDuration} mins</strong> (Arrive ~${destinationArrivalClock})</li>
+      </ul>
+      <p class="hint-text" style="margin-top:0.5rem;">
+        Two colored solid lines = Leg 1 &amp; Leg 2 shuttle paths &middot; Dashed line = walk to stop &middot;
+        <a href="https://purdue.flexigo.com/routes" target="_blank" rel="noopener">Official Purdue Flexigo Portal &nearr;</a>
+      </p>
+    `;
+    return;
+  }
+
+  // 3. Direct walk fallback if outside loop coverage
+  const directWalkMins = walkMinutes(
+    startCoords.lat,
+    startCoords.lon,
+    destStop.lat,
+    destStop.lon
   );
-
-  // 2. Bus road path along all intermediate stops on the loop
-  const busWaypoints = bestRouteMatch.segmentIds
-    .map((id) => stopsData.find((s) => s.id === id))
-    .map((s) => [s.lat, s.lon]);
-
-  const busRoadCoords = await fetchRoadPath(busWaypoints, "driving");
-
-  // Draw walking segment (dashed) and bus road path (solid)
-  const walkLine = L.polyline(walkCoords, {
-    color: "#475569",
-    weight: 4,
-    dashArray: "6, 8"
-  }).addTo(activeRouteLayer);
-
-  const busLine = L.polyline(busRoadCoords, {
-    color: bestRouteMatch.route.color,
-    weight: 6
-  }).addTo(activeRouteLayer);
-
-  const combinedBounds = L.featureGroup([walkLine, busLine]).getBounds();
-  map.fitBounds(combinedBounds, { padding: [45, 45] });
-
-  const busArrivalClock = formatClockTime(bestRouteMatch.walkToStop + bestRouteMatch.waitMins);
-  const destinationArrivalClock = formatClockTime(bestRouteMatch.totalDuration);
-  const busLabel = bestRouteMatch.closestBusNumber ? `Bus #${bestRouteMatch.closestBusNumber} — ` : "";
-
+  box.classList.add("error");
   box.innerHTML = `
-    <h2>Trip Guidance Ready</h2>
-    <ul>
-      <li><strong>Nearest Stop:</strong> ${bestRouteMatch.boardStop.name} (${bestRouteMatch.walkToStop} min walk)</li>
-      <li><strong>Recommended Shuttle:</strong> ${bestRouteMatch.route.name} (${bestRouteMatch.route.operating_hours})</li>
-      <li><strong>Live Bus ETA at Stop:</strong> ${busLabel}~${bestRouteMatch.waitMins} min wait (around <strong>${busArrivalClock}</strong>)</li>
-      <li><strong>Approximate Journey Duration:</strong> <strong>${bestRouteMatch.totalDuration} mins</strong> total (Arrive ~${destinationArrivalClock})</li>
-    </ul>
-    <p class="hint-text" style="margin-top:0.5rem;">
-      Solid line = shuttle road path &middot; Dashed line = walk to stop &middot;
-      <a href="https://purdue.flexigo.com/routes" target="_blank" rel="noopener">Official Purdue Flexigo Portal &nearr;</a>
-    </p>
+    <h2>Direct Walk Recommended</h2>
+    <p>Nearest stop is <strong>${nearestBoard.stop.name}</strong>. Walking directly to <strong>${destStop.building}</strong> takes approximately <strong>${directWalkMins} mins</strong>.</p>
   `;
 }
 

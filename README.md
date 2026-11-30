@@ -1,69 +1,31 @@
 # Campus Shuttle Navigator
 
+A mobile-friendly web application built to help Purdue students navigate the free **Flexigo** fixed-route campus shuttle service. Students enter their destination, set their current location (via Browser GPS, campus building selector, or clicking directly on the map), and immediately see their nearest shuttle stop, recommended shuttle loop (including multi-loop transfers), live bus ETA, and road-snapped route to their destination.
+
 ## Project Goal
+Make it easier for Purdue students to use the free campus shuttle service by identifying nearby bus stops, matching single-loop or multi-loop transfer routes, showing real-time bus positions along campus roads, and estimating arrival and total journey duration.
 
-My goal is to make it easier for students to use the free campus shuttle service. The website will help students find nearby bus stops, choose the correct shuttle, and understand how long their journey will take.
+## Supported Fixed Shuttle Loops (Mon–Fri, 7:00 AM – 7:00 PM)
+- **Ross-Ade Loop (2 Active Buses):** Ross-Ade Stadium, Neil Armstrong Hall of Engineering (ARMS), Purdue Memorial Union (PMU), Purdue Armory.
+- **Purdue Mall Loop (3 Active Buses):** Purdue Memorial Union (PMU), McCutcheon Residence Hall, Hillenbrand Residence Hall, Cordova Recreational Sports Center (CoRec), Ford Dining Court.
+- **Discovery Park Loop (2 Active Buses):** Purdue University Airport / Niswonger Aviation (NISW), Discovery Park Lot, Lynn Hall of Veterinary Medicine (LYNN), Class of 1950 Lecture Hall (CL50).
 
-## MVP Scope
-
-For the first version of my website, I plan to include:
-
-- A campus map showing shuttle stops and routes.
-- A feature to find nearby bus stops using the user's current location.
-- A search option where students can enter their destination.
-- Suggestions about which shuttle they should take.
-- Estimated bus arrival and travel times based on available schedules.
-
-## Future Plans
-
-In the future, I would like to add live shuttle tracking, real-time bus delay notifications, and more accurate arrival time predictions if the required data is available. I also want to improve the route recommendations to make traveling around campus easier.
+## Implemented Features
+- **Interactive Campus Map:** Powered by **Leaflet.js** and **OpenStreetMap**, displaying all 12 shuttle stops across the three fixed loops and highlighting walking and shuttle routes.
+- **Road-Snapped Routing (OSRM):** Queries the OpenStreetMap Routing Machine API so walking paths (dashed lines) and shuttle routes (solid lines) follow actual West Lafayette streets.
+- **Multi-Loop Transfer Routing:** Automatically detects cross-loop trips and builds two-leg transfer itineraries via **Purdue Memorial Union (PMU)** (Ross-Ade ↔ Purdue Mall) or **CL50 ↔ Armstrong Hall** (Discovery Park ↔ Ross-Ade/Purdue Mall), rendering both road-snapped shuttle legs on the map.
+- **Live Multi-Bus Tracking:** Animates all 7 active buses (`Ross-Ade #101–#102`, `Purdue Mall #201–#203`, `Discovery Park #301–#302`) along the road network and computes live arrival ETAs from the nearest bus.
+- **Flexible Location Detection:** Uses the **Browser Geolocation API** with manual fallbacks (clicking anywhere on the map or selecting a campus building).
+- **Schedule-Aware Arrival & Journey Estimates:** Calculates expected shuttle arrival clock times and total travel duration across Daytime/Peak and Evening/Off-Peak headways.
+- **Data Validation Script:** Includes `scripts/check-data.sh` to verify JSON data integrity before running.
 
 ## Tech Stack
+- **Languages:** JavaScript (ES6+), HTML5, CSS3, Bash
+- **Libraries & APIs:** Leaflet.js, OpenStreetMap, OSRM Routing API, Browser Geolocation API
+- **Data Storage:** Local JSON (`data/stops.json`, `data/routes.json`)
 
-- **Main programming language:** JavaScript
-- **Web technologies:** HTML and CSS
-- **Libraries:** Leaflet.js
-- **External map source:** OpenStreetMap
-- **Data storage:** Local JSON files
-- **Development tools:** VS Code, Git, and GitHub
-- **Browser API:** Geolocation API
-- **Additional scripting language:** Bash
-
-## Bash Script
-
-I plan to use a small Bash script to check whether the shuttle stops and routes data files exist and contain information before using them in the project. This will help me keep the project data organized and make it easier to identify missing files during development.
-
-## Project Structure
-
-The planned project structure is:
-
-```text
-campus-shuttle-navigator/
-│
-├── README.md
-├── index.html
-├── style.css
-├── script.js
-│
-├── data/
-│   ├── stops.json
-│   └── routes.json
-│
-├── scripts/
-│   └── check-data.sh
-│
-└── docs/
-    ├── eisenhower-matrix.pdf
-    ├── system-diagram.png
-    └── system-diagram.drawio
-```
-
-## Project Documents
-
-- Eisenhower Matrix
-- Editable System Diagram
-- System Diagram (PNG)
-
-## Project Status
-
-The project is currently in the planning and initial setup stage.
+## How to Run
+1. Clone this repository:
+   ```bash
+   git clone [https://github.com/abss11547/campus-shuttle-navigator.git](https://github.com/abss11547/campus-shuttle-navigator.git)
+   cd campus-shuttle-navigator
