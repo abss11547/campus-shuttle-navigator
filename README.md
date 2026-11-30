@@ -9,7 +9,7 @@ Purdue's free Flexigo campus shuttles operate on fixed loops, making it difficul
 2. **Stop & Route Matching (`app.js`):** Using Haversine distance calculations against `data/stops.json`, the application locates the closest boarding stop and searches `data/routes.json` for either a direct single-loop segment or a two-leg transfer via shared hubs (`PMU` or `CL50 ↔ ARMS`).
 3. **Road-Snapped Rendering & Live Bus Tracking:** The application queries the OSRM Routing API to draw road-following walking (dashed) and shuttle (solid) paths on a Leaflet.js map while animating all 7 active buses across the 3 fixed loops (`Ross-Ade`, `Purdue Mall`, and `Discovery Park`) to calculate real-time arrival ETAs.
 
-![System Architecture Diagram](C:\Users\User\campus-shuttle-navigator\docs)
+![System Architecture Diagram](docs/Campus%20Shuttle%20Navigator%20-%20Flowchart.drawio.png)
 
 ## Supported Fixed Shuttle Loops (Mon–Fri, 7:00 AM – 7:00 PM)
 - **Ross-Ade Loop (2 Active Buses):** Ross-Ade Stadium, Neil Armstrong Hall of Engineering (ARMS), Purdue Memorial Union (PMU), Purdue Armory.
